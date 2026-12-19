@@ -121,6 +121,31 @@ is signed with your key, the release with the project's, and Android will not
 update one with the other: `install.sh` says so and tells you to
 `adb uninstall tv.dumbtv.home` first (back up `home.conf` before, see below).
 
+### Sony BRAVIA control from a STRONG box
+
+The optional BRAVIA build adds a TV input icon before the Appearance brush.
+It sends remote commands directly to a paired Sony on the local network.
+Set the TV's local IPv4 address when building:
+
+```sh
+BRAVIA_HOME_HOST="$SONY_TV_HOST" ./launcher/build.sh
+adb -s "$STRONG_ADB_DEVICE" install -r launcher/build/dumbtv-home-bravia.apk
+```
+
+Set `SONY_TV_HOST` to the TV address and `STRONG_ADB_DEVICE` to the box's ADB
+identifier. Use the existing signing key when updating an installed copy.
+The first use prompts for the PIN displayed by the Sony or its configured
+IP control key. Pairing is stored in the app on the box.
+
+- Select the TV input icon to open the Sony home screen. The direction pad
+  and OK then control the Sony.
+- The physical Input key toggles between Sony control and the STRONG box.
+  Enable the dumbtv remote service to use it while another app is open.
+- Hold Back to return to the box. The return shortcut selects HDMI 2.
+
+The standard build keeps its original permission set. The BRAVIA build
+adds network permission for the local remote-control connection.
+
 ## Using it
 
 | Remote | Does |

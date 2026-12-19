@@ -10,6 +10,19 @@ final class Language {
     static final String KEY = "ui.language";
     static final String[] CODES = {"system", "de", "en"};
     private static final String[][] WORDS = {
+        {"Sony-Startseite", "Sony home screen"},
+        {"Sony koppeln", "Pair Sony TV"},
+        {"PIN anfordern", "Request PIN"},
+        {"Sony-PIN", "Sony PIN"},
+        {"PIN vom Fernseher eingeben.", "Enter the PIN shown on the TV."},
+        {"TV-IP-Schlüssel", "TV IP control key"},
+        {"Sony konnte nicht erreicht werden.", "Could not reach the Sony TV."},
+        {"Sony hat die Kopplung abgelehnt.", "The Sony TV rejected pairing."},
+        {"Sony hat den Home-Befehl abgelehnt.", "The Sony TV rejected the Home command."},
+        {"Sony hat den Fernbedienungsbefehl abgelehnt.", "The Sony TV rejected the remote command."},
+        {"Sony hat den Wechsel zu HDMI 2 abgelehnt.", "The Sony TV rejected the switch to HDMI 2."},
+        {"Sony-Steuerung aktiv. Eingangstaste drücken oder Zurück gedrückt halten.", "Sony remote mode is active. Press Input or hold Back."},
+        {"Nur der Sony im Heimnetz wird angesprochen. Kein Tracking, keine Werbung, keine Konten.", "Only the Sony on your local network is contacted. No tracking, ads or accounts."},
         {"Sprache", "Language"}, {"Systemsprache", "System language"},
         {"Gestaltung", "Appearance"}, {"Einstellungen", "Settings"}, {"Eingänge", "Inputs"},
         {"Akzentfarbe", "Accent color"}, {"Weiß", "White"}, {"Blau", "Blue"}, {"Türkis", "Cyan"},

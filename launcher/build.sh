@@ -45,8 +45,30 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/dumbtv-home.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/gen" "$WORK/classes" build
 
+BRAVIA_HOME_HOST=${BRAVIA_HOME_HOST:-}
+MANIFEST=AndroidManifest.xml
+APK=build/dumbtv-home.apk
+if [[ -n $BRAVIA_HOME_HOST ]]; then
+  [[ $BRAVIA_HOME_HOST =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid BRAVIA_HOME_HOST" >&2; exit 1; }
+  MANIFEST="$WORK/AndroidManifest.xml"
+  sed -e 's|<!-- Optional BRAVIA network permission -->|<uses-permission android:name="android.permission.INTERNET" />|' \
+      -e 's|android:supportsRtl="true"|android:supportsRtl="true" android:usesCleartextTraffic="true"|' \
+      AndroidManifest.xml > "$MANIFEST"
+  VERSION_CODE=$((VERSION_CODE + 5))
+  VERSION_NAME="$VERSION_NAME-bravia.5"
+  APK=build/dumbtv-home-bravia.apk
+fi
+
+mkdir -p "$WORK/gen/tv/dumbtv/home"
+cat > "$WORK/gen/tv/dumbtv/home/BraviaTarget.java" <<EOF
+package tv.dumbtv.home;
+final class BraviaTarget {
+    static final String HOST = "$BRAVIA_HOME_HOST";
+}
+EOF
+
 "$BT/aapt2" compile --dir res -o "$WORK/res.zip"
-"$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml "$WORK/res.zip" \
+"$BT/aapt2" link -I "$JAR" --manifest "$MANIFEST" "$WORK/res.zip" \
   --min-sdk-version "$MIN_SDK" --target-sdk-version 28 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   --java "$WORK/gen" -o "$WORK/app.apk"
@@ -61,9 +83,9 @@ find "$WORK/classes" -name '*.class' > "$WORK/classes.txt"
 
 "$BT/zipalign" -f -p 4 "$WORK/app.apk" "$WORK/aligned.apk"
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass "pass:$KEYPASS" --key-pass "pass:$KEYPASS" \
-  --out build/dumbtv-home.apk "$WORK/aligned.apk"
-"$BT/apksigner" verify build/dumbtv-home.apk
+  --out "$APK" "$WORK/aligned.apk"
+"$BT/apksigner" verify "$APK"
 
-perms=$("$BT/aapt2" dump permissions build/dumbtv-home.apk | grep -c 'uses-permission' || true)
-printf 'built build/dumbtv-home.apk  %s bytes  %s uses-permission entries\n' \
-  "$(wc -c < build/dumbtv-home.apk | tr -d ' ')" "$perms"
+perms=$("$BT/aapt2" dump permissions "$APK" | grep -c 'uses-permission' || true)
+printf 'built %s  %s bytes  %s uses-permission entries\n' \
+  "$APK" "$(wc -c < "$APK" | tr -d ' ')" "$perms"

@@ -95,7 +95,9 @@ public final class Options extends Activity {
         about.setText(tr("Einstellungsdatei: ") + cfg.dir + "/" + Config.FILE
                 + "\n" + tr("Bilderordner auswählen: JPG, PNG und WebP direkt im gewählten Ordner")
                 + "\n" + tr("Hintergrundwechsel bestimmt, wann das nächste Bild angezeigt wird.")
-                + "\n" + tr("Kein Internetzugriff. Kein Tracking, keine Werbung, keine Konten."));
+                + "\n" + tr(BraviaTarget.HOST.isEmpty()
+                        ? "Kein Internetzugriff. Kein Tracking, keine Werbung, keine Konten."
+                        : "Nur der Sony im Heimnetz wird angesprochen. Kein Tracking, keine Werbung, keine Konten."));
         list.addView(about);
 
         setContentView(scroll);

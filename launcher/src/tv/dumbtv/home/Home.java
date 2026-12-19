@@ -42,6 +42,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Date;
@@ -56,10 +57,13 @@ import java.util.concurrent.Future;
 public final class Home extends Activity {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static WeakReference<Home> activeHome = new WeakReference<>(null);
+    private static boolean sonyInputPending;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final List<TextView> chips = new ArrayList<>();
+    private final BraviaHome braviaHome = new BraviaHome(this, io, this::showSonyRemoteMode);
     private Config cfg;
     private TvInputManager tv;
     private boolean inputWatching, timeWatching;
@@ -71,7 +75,7 @@ public final class Home extends Activity {
     private View headerFade;
     private View header;
     private ScrollView page;
-    private TextView clock, date;
+    private TextView clock, date, sonyRemoteHint;
     private Row apps, inputs;
     private Tile moving;
     private String wallKey;
@@ -251,6 +255,10 @@ public final class Home extends Activity {
         cfg.refresh();
         if (!Language.signature(this).equals(language)) { recreate(); return; }
         resumed = true;
+        if (!BraviaTarget.HOST.isEmpty()) {
+            activeHome = new WeakReference<>(this);
+            handlePendingSonyInput();
+        }
         Guard.arrived(this);
         cfg.refresh();
         cfg.visited();
@@ -278,6 +286,7 @@ public final class Home extends Activity {
         rememberSelection();
         super.onPause();
         resumed = false;
+        if (activeHome.get() == this) activeHome.clear();
         ui.removeCallbacks(followFocus);
         ui.removeCallbacks(settleFrame);
         if (scrollMotion != null) scrollMotion.cancel();
@@ -317,7 +326,10 @@ public final class Home extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (moving != null) stopMoving();
-        if (resumed) restoreSelection();
+        if (resumed) {
+            restoreSelection();
+            handlePendingSonyInput();
+        }
     }
 
     @Override
@@ -327,6 +339,8 @@ public final class Home extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (dispatchSonyInput(this, e)) return true;
+        if (braviaHome.dispatch(e)) return true;
         if (RemoteKeys.shortcut(e.getKeyCode()) && moving != null) stopMoving();
         if (RemoteKeys.dispatch(this, e)) return true;
         if (moving == null) {
@@ -488,8 +502,11 @@ public final class Home extends Activity {
         when.addView(clock);
         when.addView(date);
         head.addView(when, new LinearLayout.LayoutParams(0, WRAP, 1f));
-        head.addView(chip(false, v -> startActivity(new Intent(this, Options.class))));
-        head.addView(chip(true, v -> openSettings()));
+        if (!BraviaTarget.HOST.isEmpty()) {
+            head.addView(chip(HeaderButton.Icon.TV, v -> braviaHome.open()));
+        }
+        head.addView(chip(HeaderButton.Icon.APPEARANCE, v -> startActivity(new Intent(this, Options.class))));
+        head.addView(chip(HeaderButton.Icon.SETTINGS, v -> openSettings()));
 
         apps = new Row(Catalog.APPS, "Apps", column);
         column.removeView(apps.title);
@@ -498,7 +515,49 @@ public final class Home extends Activity {
         headerFade.setFocusable(false);
         root.addView(headerFade, new FrameLayout.LayoutParams(MATCH, dp(196)));
         root.addView(head, new FrameLayout.LayoutParams(MATCH, WRAP));
+        if (!BraviaTarget.HOST.isEmpty()) {
+            sonyRemoteHint = Ui.text(this, 16, Ui.TEXT, Ui.MEDIUM);
+            sonyRemoteHint.setText(tr("Sony-Steuerung aktiv. Eingangstaste drücken oder Zurück gedrückt halten."));
+            sonyRemoteHint.setGravity(Gravity.CENTER);
+            sonyRemoteHint.setPadding(dp(20), dp(12), dp(20), dp(12));
+            sonyRemoteHint.setBackgroundColor(Color.BLACK);
+            sonyRemoteHint.setVisibility(View.GONE);
+            FrameLayout.LayoutParams banner = new FrameLayout.LayoutParams(WRAP, WRAP,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            banner.bottomMargin = dp(24);
+            root.addView(sonyRemoteHint, banner);
+        }
         return root;
+    }
+
+    static boolean dispatchSonyInput(Context context, KeyEvent event) {
+        if (BraviaTarget.HOST.isEmpty() || event.getKeyCode() != KeyEvent.KEYCODE_TV_INPUT) return false;
+        if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) return true;
+        Home home = activeHome.get();
+        if (home != null) {
+            home.braviaHome.toggle();
+        } else {
+            sonyInputPending = true;
+            try {
+                context.startActivity(new Intent(context, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (ActivityNotFoundException | SecurityException e) {
+                sonyInputPending = false;
+                Toast.makeText(context, Language.text(context, "Konnte nicht geöffnet werden"), Toast.LENGTH_SHORT).show();
+            }
+        }
+        return true;
+    }
+
+    private void handlePendingSonyInput() {
+        if (!sonyInputPending) return;
+        sonyInputPending = false;
+        braviaHome.toggle();
+    }
+
+    private void showSonyRemoteMode(boolean enabled) {
+        if (sonyRemoteHint != null) sonyRemoteHint.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     /** The child of {@code strip} horizontally closest to {@code from}, or null when empty. */
@@ -523,8 +582,8 @@ public final class Home extends Activity {
         return best;
     }
 
-    private TextView chip(boolean settings, View.OnClickListener click) {
-        TextView v = new HeaderButton(this, settings);
+    private TextView chip(HeaderButton.Icon icon, View.OnClickListener click) {
+        TextView v = new HeaderButton(this, icon);
         v.setGravity(Gravity.CENTER);
         v.setPadding(dp(18), dp(9), dp(18), dp(9));
         v.setFocusable(true);
