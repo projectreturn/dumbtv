@@ -54,8 +54,8 @@ if [[ -n $BRAVIA_HOME_HOST ]]; then
   sed -e 's|<!-- Optional BRAVIA network permission -->|<uses-permission android:name="android.permission.INTERNET" />|' \
       -e 's|android:supportsRtl="true"|android:supportsRtl="true" android:usesCleartextTraffic="true"|' \
       AndroidManifest.xml > "$MANIFEST"
-  VERSION_CODE=$((VERSION_CODE + 5))
-  VERSION_NAME="$VERSION_NAME-bravia.5"
+  VERSION_CODE=$((VERSION_CODE + 7))
+  VERSION_NAME="$VERSION_NAME-bravia.7"
   APK=build/dumbtv-home-bravia.apk
 fi
 

@@ -301,6 +301,7 @@ public final class Home extends Activity {
     protected void onDestroy() {
         unregisterReceiver(packages);
         if (tv != null && inputWatching) tv.unregisterCallback(inputWatch);
+        braviaHome.close();
         io.shutdownNow();
         super.onDestroy();
     }

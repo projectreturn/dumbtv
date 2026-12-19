@@ -142,6 +142,8 @@ IP control key. Pairing is stored in the app on the box.
 - The physical Input key toggles between Sony control and the STRONG box.
   Enable the dumbtv remote service to use it while another app is open.
 - Hold Back to return to the box. The return shortcut selects HDMI 2.
+- Selecting HDMI 2 on the Sony also ends Sony control automatically and
+  restores navigation on the STRONG box.
 
 The standard build keeps its original permission set. The BRAVIA build
 adds network permission for the local remote-control connection.

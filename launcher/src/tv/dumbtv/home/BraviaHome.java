@@ -3,6 +3,8 @@ package tv.dumbtv.home;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Base64;
@@ -24,6 +26,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /** Bridges the launcher button to the paired Sony TV in the local network. */
@@ -33,6 +37,11 @@ final class BraviaHome {
     private static final String BACK = "AAAAAgAAAJcAAAAjAw==";
     private static final String STRONG_INPUT = "AAAAAgAAABoAAABbAw==";
     private static final int MAX_PENDING_KEYS = 4;
+    private static final long SOURCE_SETTLE_MS = 1700;
+    private static final long SOURCE_POLL_MS = 750;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService sourceIo = Executors.newSingleThreadExecutor();
+    private final Runnable sourceCheck = this::checkSource;
 
     private final Activity activity;
     private final Executor io;
@@ -42,6 +51,8 @@ final class BraviaHome {
     private boolean longBack;
     private int pendingKeys;
     private long lastRepeat;
+    private int modeGeneration;
+    private int strongSourceReports;
 
     BraviaHome(Activity activity, Executor io, Consumer<Boolean> modeChanged) {
         this.activity = activity;
@@ -146,7 +157,55 @@ final class BraviaHome {
     private void setControlling(boolean enabled) {
         controlling = enabled;
         longBack = false;
+        modeGeneration++;
+        strongSourceReports = 0;
         modeChanged.accept(enabled);
+        ui.removeCallbacks(sourceCheck);
+        if (enabled) ui.postDelayed(sourceCheck, SOURCE_SETTLE_MS);
+    }
+
+    void close() {
+        controlling = false;
+        ui.removeCallbacks(sourceCheck);
+        sourceIo.shutdownNow();
+    }
+
+    private void checkSource() {
+        if (!controlling || activity.isDestroyed()) return;
+        int generation = modeGeneration;
+        sourceIo.execute(() -> {
+            boolean strongSelected = isStrongSelected();
+            ui.post(() -> {
+                if (!controlling || modeGeneration != generation) return;
+                strongSourceReports = strongSelected ? strongSourceReports + 1 : 0;
+                if (strongSourceReports >= 2) setControlling(false);
+                else ui.postDelayed(sourceCheck, SOURCE_POLL_MS);
+            });
+        });
+    }
+
+    private boolean isStrongSelected() {
+        HttpURLConnection connection = null;
+        try {
+            connection = connect("avContent", "application/json");
+            connection.setConnectTimeout(750);
+            connection.setReadTimeout(750);
+            SharedPreferences auth = preferences();
+            String cookie = auth.getString("cookie", "");
+            String key = auth.getString("key", "");
+            if (!key.isEmpty()) connection.setRequestProperty("X-Auth-PSK", key);
+            if (!cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
+            int status = post(connection, "{\"method\":\"getPlayingContentInfo\",\"version\":\"1.0\",\"id\":1,\"params\":[]}");
+            if (status != 200) return false;
+            JSONArray result = readJson(connection).optJSONArray("result");
+            JSONObject playback = result == null ? null : result.optJSONObject(0);
+            return playback != null
+                    && playback.optString("uri").matches("extInput:(?:hdmi|cec)\\?(?:[^&]+&)*port=2(?:&.*)?");
+        } catch (IOException | JSONException e) {
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     private SharedPreferences preferences() {
